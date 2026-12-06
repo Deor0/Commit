@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { slugify } from "@/lib/format";
 import { DEFAULT_TAB_COLOR, DEFAULT_TAB_ICON, TAB_COLORS, TAB_ICONS } from "@/lib/tab-style";
 import { createTabAction, updateTabAction, type ActionState } from "../_lib/actions";
+import { submitWithoutReset } from "../_lib/form";
 
 export interface TabFormValues {
   tabId?: string;
@@ -34,7 +35,7 @@ export function TabForm({ initial, cancelHref }: { initial?: TabFormValues; canc
   const nudgeTime = state.values?.nudgeTime || start.nudgeTime || "20:00";
 
   return (
-    <form action={formAction} className="tab-form card" style={{ "--tab": color } as React.CSSProperties}>
+    <form action={formAction} onSubmit={submitWithoutReset(formAction)} className="tab-form card" style={{ "--tab": color } as React.CSSProperties}>
       {initial?.tabId ? <input type="hidden" name="tabId" value={initial.tabId} /> : null}
       <p className="code branch-preview" aria-live="polite">
         $ git {editing ? "branch -m" : "checkout -b"} <span className="branch-name">{slug}</span>

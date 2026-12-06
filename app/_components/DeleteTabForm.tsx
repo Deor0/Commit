@@ -2,12 +2,13 @@
 
 import { useActionState } from "react";
 import { deleteTabAction, type ActionState } from "../_lib/actions";
+import { submitWithoutReset } from "../_lib/form";
 
 /** Delete a goal tab and every entry in it, after typing its branch name. */
 export function DeleteTabForm({ tabId, slug }: { tabId: string; slug: string }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(deleteTabAction, {});
   return (
-    <form action={formAction} className="danger-zone card">
+    <form action={formAction} onSubmit={submitWithoutReset(formAction)} className="danger-zone card">
       <h2>
         <span className="code">$ git branch -D {slug}</span>
       </h2>

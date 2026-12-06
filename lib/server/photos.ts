@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PHOTO_BYTES, PHOTO_TOO_BIG } from "@/lib/photo-limits";
 import type { Queryable } from "./db/types";
 import { ValidationError } from "./errors";
 
@@ -12,8 +13,6 @@ import { ValidationError } from "./errors";
  * request under Vercel's 4.5 MB function body limit. If photos outgrow
  * Postgres, swap these functions for Vercel Blob behind the same interface.
  */
-
-export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 
 export type PhotoType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
@@ -33,7 +32,7 @@ export function sniffPhotoType(bytes: Uint8Array): PhotoType | null {
 /** Check a photo upload; returns its sniffed type or throws a ValidationError. */
 export function validatePhoto(bytes: Uint8Array): PhotoType {
   if (bytes.byteLength === 0) throw new ValidationError("That photo is empty");
-  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new ValidationError("Photos can be at most 3 MB");
+  if (bytes.byteLength > MAX_PHOTO_BYTES) throw new ValidationError(PHOTO_TOO_BIG);
   const type = sniffPhotoType(bytes);
   if (!type) throw new ValidationError("Use a JPEG, PNG, WebP, or GIF photo");
   return type;

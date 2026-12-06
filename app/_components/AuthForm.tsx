@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 import { signInAction, signUpAction, type AuthFormState } from "../_lib/auth-actions";
+import { submitWithoutReset } from "../_lib/form";
 
 type FieldName = "name" | "email" | "password" | "confirmPassword";
 
@@ -49,27 +50,26 @@ function Field({ name, label, type, autoComplete, state, required = true, hint }
 }
 
 /** Email + password form for sign-in and owner sign-up, with server-side validation messages. */
-export function AuthForm({ mode, canSignUp = false }: { mode: "signin" | "signup"; canSignUp?: boolean }) {
-  // Sign-up records the browser's time zone, which decides when each day starts.
-  const timezoneRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (timezoneRef.current) timezoneRef.current.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  }, []);
-
+export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(
     mode === "signin" ? signInAction : signUpAction,
     {},
   );
+  // Sign-up records the browser's time zone, which decides when each day starts.
+  // It is read when the form is sent, so a retry after an error sends it too.
+  const onSubmit = submitWithoutReset(formAction, (formData) => {
+    if (mode === "signup") formData.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
 
   return (
-    <form action={formAction} className="auth-form" noValidate>
+    <form action={formAction} onSubmit={onSubmit} className="auth-form" noValidate>
       {state.error ? (
         <p className="form-error" role="alert">
           {state.error}
         </p>
       ) : null}
 
-      {mode === "signup" ? <input ref={timezoneRef} type="hidden" name="timezone" defaultValue="UTC" /> : null}
+      {mode === "signup" ? <input type="hidden" name="timezone" defaultValue="UTC" /> : null}
       {mode === "signup" ? (
         <Field name="name" label="Name (optional)" type="text" autoComplete="name" state={state} required={false} />
       ) : null}
@@ -96,11 +96,6 @@ export function AuthForm({ mode, canSignUp = false }: { mode: "signin" | "signup
         {pending ? "Working…" : mode === "signin" ? "Sign in" : "Create owner account"}
       </button>
 
-      {mode === "signin" && canSignUp ? (
-        <p className="muted switch">
-          First time here? <Link href="/signup">Create the owner account</Link>
-        </p>
-      ) : null}
       {mode === "signup" ? (
         <p className="muted switch">
           Already set up? <Link href="/signin">Sign in</Link>

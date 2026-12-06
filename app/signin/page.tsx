@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { SIGN_UP_PATH } from "@/lib/auth/access";
 import { getUserById, ownerExists } from "@/lib/server/auth/users";
 import { getDb } from "@/lib/server/context";
 import { getSessionUserId } from "@/lib/server/session";
@@ -11,7 +12,6 @@ import { setupMessage } from "../_lib/setup";
 export const metadata: Metadata = { title: "Sign in · Commit" };
 
 export default async function SignInPage() {
-  let canSignUp = false;
   let problem: string | null = null;
   let staleSession = false;
   try {
@@ -21,7 +21,8 @@ export default async function SignInPage() {
       if (await getUserById(db, userId)) redirect("/");
       staleSession = true;
     }
-    canSignUp = !(await ownerExists(db));
+    // Before the owner exists there is no one to sign in: the first visit sets Commit up.
+    if (!staleSession && !(await ownerExists(db))) redirect(SIGN_UP_PATH);
   } catch (error) {
     unstable_rethrow(error);
     problem = setupMessage(error);
@@ -42,7 +43,7 @@ export default async function SignInPage() {
           </button>
         </form>
       ) : (
-        <AuthForm mode="signin" canSignUp={canSignUp} />
+        <AuthForm mode="signin" />
       )}
     </AuthCard>
   );

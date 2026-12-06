@@ -101,6 +101,19 @@ export async function createEntry(db: Db, input: NewEntry, now: Date = new Date(
   });
 }
 
+function entryCursor(entry: Entry): string {
+  return `${entry.day}_${entry.createdAt.toISOString()}_${entry.id}`;
+}
+
+function parseCursor(cursor: string): { day: string; createdAt: string; id: string } | null {
+  const [day, createdAt, id, ...rest] = cursor.split("_");
+  if (rest.length > 0) return null;
+  if (!z.iso.date().safeParse(day).success) return null;
+  if (!z.iso.datetime().safeParse(createdAt).success) return null;
+  if (!z.uuid().safeParse(id).success) return null;
+  return { day, createdAt, id };
+}
+
 export async function listEntries(
   db: Queryable,
   userId: string,
@@ -118,15 +131,17 @@ export async function listEntries(
     where += ` AND local_date < $${params.length}::date`;
   }
   if (options.olderThan !== undefined) {
-    if (!z.uuid().safeParse(options.olderThan).success) return [];
-    params.push(options.olderThan);
-    where += ` AND (local_date, created_at, id) < (SELECT local_date, created_at, id FROM entries
-      WHERE id = $${params.length} AND user_id = $1 AND tab_id = $2)`;
+    const cursor = parseCursor(options.olderThan);
+    if (!cursor) return [];
+    params.push(cursor.day, cursor.createdAt, cursor.id);
+    const at = params.length;
+    where += ` AND (local_date, date_trunc('milliseconds', created_at), id) <
+      ($${at - 2}::date, $${at - 1}::timestamptz, $${at}::uuid)`;
   }
   params.push(options.limit ?? 50);
   const { rows } = await db.query<EntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM entries WHERE ${where}
-     ORDER BY local_date DESC, created_at DESC, id DESC LIMIT $${params.length}`,
+     ORDER BY local_date DESC, date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $${params.length}`,
     params,
   );
   return rows.map(toEntry);
@@ -141,7 +156,7 @@ export async function listEntryPage(
 ): Promise<{ entries: Entry[]; nextCursor: string | null }> {
   const rows = await listEntries(db, userId, tabId, { ...options, limit: options.limit + 1 });
   const entries = rows.slice(0, options.limit);
-  return { entries, nextCursor: rows.length > options.limit ? entries[entries.length - 1].id : null };
+  return { entries, nextCursor: rows.length > options.limit ? entryCursor(entries[entries.length - 1]) : null };
 }
 
 /** Delete one of the owner's entries (and its photo). Streaks recompute from what is left. */

@@ -104,11 +104,24 @@ describe("listEntryPage", () => {
     expect(seen.slice(2).map((id) => ids.indexOf(id))).toEqual([4, 3, 2, 1, 0]);
   });
 
-  it("ignores another owner's cursor and malformed cursors", async () => {
-    const entry = await createEntry(db, { userId, tabId, note: "mine" });
+  it("keeps paging past a boundary entry that was deleted", async () => {
+    const ids: string[] = [];
+    for (const day of [1, 2, 3, 4]) {
+      const at = new Date(Date.UTC(2026, 11, day, 17, 0));
+      ids.push((await createEntry(db, { userId, tabId, note: `d${day}` }, at)).id);
+    }
+    const first = await listEntryPage(db, userId, tabId, { limit: 2 });
+    expect(first.entries.map((entry) => entry.id)).toEqual([ids[3], ids[2]]);
+    await deleteEntry(db, userId, ids[2]);
+    const older = await listEntryPage(db, userId, tabId, { limit: 2, olderThan: first.nextCursor! });
+    expect(older.entries.map((entry) => entry.id)).toEqual([ids[1], ids[0]]);
+  });
+
+  it("only lists the owner's entries and ignores malformed cursors", async () => {
+    await createEntry(db, { userId, tabId, note: "mine" });
     const otherId = await createTestUser(db, { email: "other@example.com" });
-    expect((await listEntryPage(db, otherId, tabId, { limit: 5, olderThan: entry.id })).entries).toEqual([]);
-    expect(await listEntryPage(db, userId, tabId, { limit: 5, olderThan: "not-a-uuid" })).toEqual({
+    expect((await listEntryPage(db, otherId, tabId, { limit: 5 })).entries).toEqual([]);
+    expect(await listEntryPage(db, userId, tabId, { limit: 5, olderThan: "not-a-cursor" })).toEqual({
       entries: [],
       nextCursor: null,
     });

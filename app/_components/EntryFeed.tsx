@@ -88,7 +88,7 @@ export function OlderLinks({
         </Link>
       ) : null}
       {nextCursor ? (
-        <Link href={`${path}?older=${nextCursor}#${anchor}`} className="button small ghost">
+        <Link href={`${path}?older=${encodeURIComponent(nextCursor)}#${anchor}`} className="button small ghost">
           Load older
         </Link>
       ) : null}

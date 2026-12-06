@@ -3,9 +3,9 @@ import Link from "next/link";
 import { formatDay } from "@/lib/dates";
 import { plural } from "@/lib/format";
 import { getDb } from "@/lib/server/context";
-import { listEntries } from "@/lib/server/entries";
+import { listEntries, listEntryPage } from "@/lib/server/entries";
 import { Composer } from "../_components/Composer";
-import { EntryFeed } from "../_components/EntryFeed";
+import { EntryFeed, OlderLinks } from "../_components/EntryFeed";
 import { GoalCard } from "../_components/GoalCard";
 import { Ring } from "../_components/Ring";
 import { StatusLine } from "../_components/StatusLine";
@@ -15,13 +15,15 @@ import { getOverview } from "../_lib/data";
 export const metadata: Metadata = { title: "Home · Commit" };
 
 /** Home: today's journal note (which keeps the home streak) and every goal tab's ring. */
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ older?: string | string[] }> }) {
+  const { older } = await searchParams;
+  const olderThan = typeof older === "string" ? older : undefined;
   const { user, overview } = await getOverview();
   const home = overview.home!;
   const db = getDb();
   const [todayEntries, earlier] = await Promise.all([
     listEntries(db, user.id, home.tab.id, { onDay: overview.today }),
-    listEntries(db, user.id, home.tab.id, { beforeDay: overview.today, limit: 20 }),
+    listEntryPage(db, user.id, home.tab.id, { beforeDay: overview.today, olderThan, limit: 20 }),
   ]);
 
   return (
@@ -103,16 +105,17 @@ export default async function HomePage() {
         )}
       </section>
 
-      <section className="section">
+      <section className="section" id="journal">
         <h2 className="section-title">
           Journal <span className="code muted">git log home</span>
         </h2>
         <EntryFeed
-          entries={earlier}
+          entries={earlier.entries}
           timeZone={user.timezone}
           today={overview.today}
           empty="Earlier notes show up here."
         />
+        <OlderLinks path="/" anchor="journal" paged={olderThan !== undefined} nextCursor={earlier.nextCursor} />
       </section>
     </>
   );

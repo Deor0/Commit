@@ -17,6 +17,7 @@ export function SettingsForm({
   const [state, formAction, pending] = useActionState<ActionState, FormData>(updateSettingsAction, {});
   const [zone, setZone] = useState(timezone);
   const [nudgeOn, setNudgeOn] = useState(homeNudge !== "");
+  const nudgeTime = state.values?.nudgeTime || homeNudge || "21:00";
 
   function useBrowserZone() {
     setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -53,7 +54,7 @@ export function SettingsForm({
         <label className="toggle">
           <input type="checkbox" name="nudgeOn" checked={nudgeOn} onChange={(event) => setNudgeOn(event.target.checked)} />
           Nudge me about the journal if nothing is written by
-          <input type="time" name="nudgeTime" defaultValue={homeNudge || "21:00"} disabled={!nudgeOn} aria-label="Journal nudge time" />
+          <input type="time" name="nudgeTime" key={nudgeTime} defaultValue={nudgeTime} disabled={!nudgeOn} aria-label="Journal nudge time" />
         </label>
       </div>
       <button type="submit" className="button primary" disabled={pending}>

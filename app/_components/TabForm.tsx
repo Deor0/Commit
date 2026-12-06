@@ -31,6 +31,7 @@ export function TabForm({ initial, cancelHref }: { initial?: TabFormValues; canc
   const [icon, setIcon] = useState(start.icon);
   const [nudgeOn, setNudgeOn] = useState(editing ? start.nudgeTime !== "" : true);
   const slug = slugify(name) || "new-goal";
+  const nudgeTime = state.values?.nudgeTime || start.nudgeTime || "20:00";
 
   return (
     <form action={formAction} className="tab-form card" style={{ "--tab": color } as React.CSSProperties}>
@@ -99,7 +100,8 @@ export function TabForm({ initial, cancelHref }: { initial?: TabFormValues; canc
           name="rule"
           rows={2}
           maxLength={280}
-          defaultValue={start.rule}
+          key={state.values?.rule ?? start.rule}
+          defaultValue={state.values?.rule ?? start.rule}
           placeholder="Any run, any distance. A photo of the watch is enough."
         />
       </div>
@@ -111,7 +113,8 @@ export function TabForm({ initial, cancelHref }: { initial?: TabFormValues; canc
           <input
             type="time"
             name="nudgeTime"
-            defaultValue={start.nudgeTime || "20:00"}
+            key={nudgeTime}
+            defaultValue={nudgeTime}
             disabled={!nudgeOn}
             aria-label="Nudge time"
           />

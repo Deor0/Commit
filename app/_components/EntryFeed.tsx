@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatDay } from "@/lib/dates";
 import { entryKinds, formatTime, shortHash } from "@/lib/format";
 import type { Entry } from "@/lib/server/entries";
@@ -63,5 +64,34 @@ export function EntryFeed({
         </section>
       ))}
     </div>
+  );
+}
+
+/** Paging for a log: "Load older" while more entries exist, and a way back to the newest. */
+export function OlderLinks({
+  path,
+  anchor,
+  paged,
+  nextCursor,
+}: {
+  path: string;
+  anchor: string;
+  paged: boolean;
+  nextCursor: string | null;
+}) {
+  if (!paged && !nextCursor) return null;
+  return (
+    <p className="feed-more">
+      {paged ? (
+        <Link href={`${path}#${anchor}`} className="button small ghost">
+          Newest
+        </Link>
+      ) : null}
+      {nextCursor ? (
+        <Link href={`${path}?older=${nextCursor}#${anchor}`} className="button small ghost">
+          Load older
+        </Link>
+      ) : null}
+    </p>
   );
 }

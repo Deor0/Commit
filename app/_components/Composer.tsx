@@ -29,11 +29,13 @@ function Fields({
   mode,
   hint,
   pending,
+  values,
 }: {
   tabId: string;
   mode: "home" | "goal";
   hint: string;
   pending: boolean;
+  values?: Record<string, string>;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -42,6 +44,14 @@ function Fields({
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
+
+  useEffect(() => {
+    const form = fileRef.current?.form;
+    if (!form) return;
+    const onReset = () => setPreview(null);
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, []);
 
   async function onPhoto(event: React.ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -73,6 +83,8 @@ function Fields({
         <label className="composer-line">
           <span className="code prompt">$ git commit -m</span>
           <input
+            key={values?.description ?? ""}
+            defaultValue={values?.description}
             name="description"
             type="text"
             maxLength={280}
@@ -83,6 +95,8 @@ function Fields({
         </label>
       ) : null}
       <textarea
+        key={values?.note ?? ""}
+        defaultValue={values?.note}
         name="note"
         rows={mode === "home" ? 5 : 3}
         maxLength={10000}
@@ -123,7 +137,7 @@ export function Composer({ tabId, mode, hint }: { tabId: string; mode: "home" | 
         </p>
       ) : null}
       {/* Remount the fields after a successful commit to clear them. */}
-      <Fields key={state.saved ?? 0} tabId={tabId} mode={mode} hint={hint} pending={pending} />
+      <Fields key={state.saved ?? 0} tabId={tabId} mode={mode} hint={hint} pending={pending} values={state.values} />
     </form>
   );
 }

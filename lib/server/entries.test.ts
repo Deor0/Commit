@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, type TestDb } from "@/tests/support/db";
 import { createTestUser, PNG_BYTES } from "@/tests/support/users";
-import { createEntry, deleteEntry, entryDayCounts, listEntries } from "./entries";
+import { createEntry, deleteEntry, entryDayCounts, listEntries, listEntryPage } from "./entries";
 import { NotFoundError, ValidationError } from "./errors";
 import { loadOverview, markNoticesRead } from "./overview";
 import { MAX_PHOTO_BYTES, readPhoto } from "./photos";
@@ -79,6 +79,39 @@ describe("createEntry", () => {
     await createEntry(db, { userId, tabId, description: "c" }, new Date("2026-12-06T16:00:00Z"));
     const counts = (await entryDayCounts(db, userId)).get(tabId);
     expect(Object.fromEntries(counts!)).toEqual({ "2026-12-05": 1, "2026-12-06": 2 });
+  });
+});
+
+describe("listEntryPage", () => {
+  it("walks the whole log, newest first, with no entry skipped or repeated", async () => {
+    const ids: string[] = [];
+    for (const [day, hour] of [[3, 9], [4, 8], [4, 9], [4, 10], [5, 7], [6, 12], [6, 12]] as const) {
+      const at = new Date(Date.UTC(2026, 11, day, hour + 5, 0));
+      ids.push((await createEntry(db, { userId, tabId, note: `n${ids.length}` }, at)).id);
+    }
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = await listEntryPage(db, userId, tabId, { limit: 2, olderThan: cursor });
+      expect(page.entries.length).toBeLessThanOrEqual(2);
+      seen.push(...page.entries.map((entry) => entry.id));
+      cursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(4);
+    expect([...seen].sort()).toEqual([...ids].sort());
+    expect(seen.slice(2).map((id) => ids.indexOf(id))).toEqual([4, 3, 2, 1, 0]);
+  });
+
+  it("ignores another owner's cursor and malformed cursors", async () => {
+    const entry = await createEntry(db, { userId, tabId, note: "mine" });
+    const otherId = await createTestUser(db, { email: "other@example.com" });
+    expect((await listEntryPage(db, otherId, tabId, { limit: 5, olderThan: entry.id })).entries).toEqual([]);
+    expect(await listEntryPage(db, userId, tabId, { limit: 5, olderThan: "not-a-uuid" })).toEqual({
+      entries: [],
+      nextCursor: null,
+    });
   });
 });
 

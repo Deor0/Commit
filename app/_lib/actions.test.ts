@@ -58,10 +58,10 @@ describe("signed out", () => {
   });
 
   it("refuses to create entries or tabs", async () => {
-    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "hi" }))).toEqual({
+    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "hi" }))).toMatchObject({
       error: "Sign in to continue",
     });
-    expect(await actions.createTabAction({}, form({ name: "Run", color: "#5BE37D" }))).toEqual({
+    expect(await actions.createTabAction({}, form({ name: "Run", color: "#5BE37D" }))).toMatchObject({
       error: "Sign in to continue",
     });
     expect(await listEntries(db, userId, homeId)).toEqual([]);
@@ -69,12 +69,12 @@ describe("signed out", () => {
   });
 
   it("refuses deletes, settings, and notice changes", async () => {
-    await expect(actions.deleteEntryAction(form({ entryId: homeId }))).rejects.toThrow("Sign in to continue");
-    await expect(actions.markNoticesReadAction(form({ key: "x" }))).rejects.toThrow("Sign in to continue");
+    expect(await redirectTarget(actions.deleteEntryAction(form({ entryId: homeId })))).toBe("/signin");
+    expect(await redirectTarget(actions.markNoticesReadAction(form({ key: "x" })))).toBe("/signin");
     expect(await actions.deleteTabAction({}, form({ tabId: homeId, confirm: "home" }))).toEqual({
       error: "Sign in to continue",
     });
-    expect(await actions.updateSettingsAction({}, form({ timezone: "UTC" }))).toEqual({
+    expect(await actions.updateSettingsAction({}, form({ timezone: "UTC" }))).toMatchObject({
       error: "Sign in to continue",
     });
   });
@@ -91,16 +91,37 @@ describe("createEntryAction", () => {
 
   it("ignores an empty file input and reports empty entries", async () => {
     const empty = new Blob([], { type: "application/octet-stream" });
-    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "", photo: empty }))).toEqual({
+    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "", photo: empty }))).toMatchObject({
       error: "Add a photo, a description, or a note",
     });
   });
 
+  it("echoes the typed text back when an entry is rejected", async () => {
+    const notImage = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/gif" });
+    const result = await actions.createEntryAction(
+      {},
+      form({ tabId: homeId, description: "Ran 5k", note: "A long note.", photo: notImage }),
+    );
+    expect(result.error).toEqual(expect.any(String));
+    expect(result.values).toEqual({ description: "Ran 5k", note: "A long note." });
+    expect(result.saved).toBeUndefined();
+  });
+
   it("cannot write to another owner's tab", async () => {
     state.userId = await createTestUser(db, { email: "other@example.com" });
-    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "sneaky" }))).toEqual({
+    expect(await actions.createEntryAction({}, form({ tabId: homeId, note: "sneaky" }))).toMatchObject({
       error: "That tab does not exist",
     });
+  });
+});
+
+describe("deleteEntryAction", () => {
+  it("treats deleting an already deleted entry as done", async () => {
+    await actions.createEntryAction({}, form({ tabId: homeId, note: "Oops" }));
+    const [entry] = await listEntries(db, userId, homeId);
+    await actions.deleteEntryAction(form({ entryId: entry.id }));
+    await expect(actions.deleteEntryAction(form({ entryId: entry.id }))).resolves.toBeUndefined();
+    expect(await listEntries(db, userId, homeId)).toEqual([]);
   });
 });
 
@@ -115,6 +136,15 @@ describe("tab actions", () => {
     expect(to).toBe("/t/neetcode-150");
     const tab = (await listTabs(db, userId)).find((t) => t.slug === "neetcode-150");
     expect(tab).toMatchObject({ name: "NeetCode 150", nudgeMinutes: 20 * 60 });
+  });
+
+  it("echoes what counts and the nudge time when a tab is rejected", async () => {
+    expect(
+      await actions.createTabAction(
+        {},
+        form({ name: "!!!", color: "#5BE37D", rule: "Any run", nudgeOn: "on", nudgeTime: "06:45" }),
+      ),
+    ).toMatchObject({ values: { rule: "Any run", nudgeTime: "06:45" } });
   });
 
   it("drops the nudge when the toggle is off", async () => {
@@ -146,8 +176,11 @@ describe("updateSettingsAction", () => {
   });
 
   it("rejects an unknown time zone", async () => {
-    expect(await actions.updateSettingsAction({}, form({ timezone: "Mars/Base" }))).toEqual({
+    expect(
+      await actions.updateSettingsAction({}, form({ timezone: "Mars/Base", nudgeOn: "on", nudgeTime: "06:15" })),
+    ).toEqual({
       error: "Pick a time zone from the list",
+      values: { nudgeTime: "06:15" },
     });
   });
 });

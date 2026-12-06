@@ -811,6 +811,11 @@ input:disabled {
   display: grid;
   gap: 18px;
 }
+.feed-more {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
 .feed-date {
   font-size: 0.82rem;
   font-weight: 600;

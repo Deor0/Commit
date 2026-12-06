@@ -105,7 +105,7 @@ export async function listEntries(
   db: Queryable,
   userId: string,
   tabId: string,
-  options: { limit?: number; beforeDay?: string; onDay?: string } = {},
+  options: { limit?: number; beforeDay?: string; onDay?: string; olderThan?: string } = {},
 ): Promise<Entry[]> {
   const params: unknown[] = [userId, tabId];
   let where = "user_id = $1 AND tab_id = $2";
@@ -117,13 +117,31 @@ export async function listEntries(
     params.push(options.beforeDay);
     where += ` AND local_date < $${params.length}::date`;
   }
+  if (options.olderThan !== undefined) {
+    if (!z.uuid().safeParse(options.olderThan).success) return [];
+    params.push(options.olderThan);
+    where += ` AND (local_date, created_at, id) < (SELECT local_date, created_at, id FROM entries
+      WHERE id = $${params.length} AND user_id = $1 AND tab_id = $2)`;
+  }
   params.push(options.limit ?? 50);
   const { rows } = await db.query<EntryRow>(
     `SELECT ${ENTRY_COLUMNS} FROM entries WHERE ${where}
-     ORDER BY local_date DESC, created_at DESC LIMIT $${params.length}`,
+     ORDER BY local_date DESC, created_at DESC, id DESC LIMIT $${params.length}`,
     params,
   );
   return rows.map(toEntry);
+}
+
+/** One page of a tab's log, newest first, and the cursor for the next older page (null on the last page). */
+export async function listEntryPage(
+  db: Queryable,
+  userId: string,
+  tabId: string,
+  options: { limit: number; beforeDay?: string; olderThan?: string },
+): Promise<{ entries: Entry[]; nextCursor: string | null }> {
+  const rows = await listEntries(db, userId, tabId, { ...options, limit: options.limit + 1 });
+  const entries = rows.slice(0, options.limit);
+  return { entries, nextCursor: rows.length > options.limit ? entries[entries.length - 1].id : null };
 }
 
 /** Delete one of the owner's entries (and its photo). Streaks recompute from what is left. */

@@ -5,9 +5,9 @@ import { redirect } from "next/navigation";
 import { updateTimezone } from "@/lib/server/auth/users";
 import { getDb } from "@/lib/server/context";
 import { createEntry, deleteEntry } from "@/lib/server/entries";
-import { AppError, ValidationError } from "@/lib/server/errors";
+import { AppError, NotFoundError, ValidationError } from "@/lib/server/errors";
 import { markNoticesRead } from "@/lib/server/overview";
-import { requireUserId } from "@/lib/server/session";
+import { getSessionUserId, requireUserId } from "@/lib/server/session";
 import { createTab, deleteTab, getTabById, parseTabInput, updateHomeNudge, updateTab } from "@/lib/server/tabs";
 
 /**
@@ -18,6 +18,8 @@ import { createTab, deleteTab, getTabById, parseTabInput, updateHomeNudge, updat
 
 export interface ActionState {
   error?: string;
+  /** The submitted text, echoed back on failure so the form can keep it. */
+  values?: Record<string, string>;
   /** Bumped on success so the form can reset itself. */
   saved?: number;
 }
@@ -27,10 +29,20 @@ function text(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
-function failure(error: unknown): ActionState {
-  if (error instanceof AppError) return { error: error.message };
+function echo(formData: FormData, keys: string[]): Record<string, string> {
+  return Object.fromEntries(keys.map((key) => [key, text(formData, key)]));
+}
+
+function failure(error: unknown, values?: Record<string, string>): ActionState {
+  if (error instanceof AppError) return { error: error.message, values };
   console.error(`Action failed: ${error instanceof Error ? error.message : "unknown error"}`);
-  return { error: "Something went wrong. Try again." };
+  return { error: "Something went wrong. Try again.", values };
+}
+
+async function userIdOrSignIn(): Promise<string> {
+  const userId = await getSessionUserId();
+  if (!userId) redirect("/signin");
+  return userId;
 }
 
 function refresh() {
@@ -50,15 +62,19 @@ export async function createEntryAction(_previous: ActionState, formData: FormDa
       photo,
     });
   } catch (error) {
-    return failure(error);
+    return failure(error, echo(formData, ["description", "note"]));
   }
   refresh();
   return { saved: Date.now() };
 }
 
 export async function deleteEntryAction(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  await deleteEntry(getDb(), userId, text(formData, "entryId"));
+  const userId = await userIdOrSignIn();
+  try {
+    await deleteEntry(getDb(), userId, text(formData, "entryId"));
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+  }
   refresh();
 }
 
@@ -78,7 +94,7 @@ export async function createTabAction(_previous: ActionState, formData: FormData
     const userId = await requireUserId();
     slug = (await createTab(getDb(), userId, parseTabInput(tabForm(formData)))).slug;
   } catch (error) {
-    return failure(error);
+    return failure(error, echo(formData, ["rule", "nudgeTime"]));
   }
   refresh();
   redirect(`/t/${slug}`);
@@ -91,7 +107,7 @@ export async function updateTabAction(_previous: ActionState, formData: FormData
     const input = parseTabInput(tabForm(formData));
     slug = (await updateTab(getDb(), userId, text(formData, "tabId"), input)).slug;
   } catch (error) {
-    return failure(error);
+    return failure(error, echo(formData, ["rule", "nudgeTime"]));
   }
   refresh();
   redirect(`/t/${slug}`);
@@ -114,7 +130,7 @@ export async function deleteTabAction(_previous: ActionState, formData: FormData
 }
 
 export async function markNoticesReadAction(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
+  const userId = await userIdOrSignIn();
   const keys = formData.getAll("key").filter((key): key is string => typeof key === "string");
   await markNoticesRead(getDb(), userId, keys);
   refresh();
@@ -129,7 +145,7 @@ export async function updateSettingsAction(_previous: ActionState, formData: For
     }
     await updateHomeNudge(db, userId, formData.get("nudgeOn") ? text(formData, "nudgeTime") || null : null);
   } catch (error) {
-    return failure(error);
+    return failure(error, echo(formData, ["nudgeTime"]));
   }
   refresh();
   return { saved: Date.now() };

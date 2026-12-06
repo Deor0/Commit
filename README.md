@@ -22,7 +22,7 @@ Auth.js v5 (email + password) · Vitest. Plain CSS in `app/globals.css`.
 
 ## Setup
 
-Requires Node.js 20+ and a Postgres database (a free [Neon](https://neon.tech) project works).
+Requires Node.js 22.12+ (Vitest 5 needs it) and a Postgres database (a free [Neon](https://neon.tech) project works).
 
 ```sh
 npm install

@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: {
     serverActions: {
-      // Entries can carry one photo (at most 3 MB, see lib/server/photos.ts) plus text.
+      // Entries can carry one photo (at most 3 MB, see lib/photo-limits.ts) plus text.
       bodySizeLimit: "4mb",
     },
   },

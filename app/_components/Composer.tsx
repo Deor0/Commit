@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { MAX_PHOTO_BYTES, PHOTO_TOO_BIG } from "@/lib/photo-limits";
 import { createEntryAction, type ActionState } from "../_lib/actions";
 
 /** Downsize big photos in the browser so uploads stay well under the 3 MB limit. */
@@ -39,6 +40,7 @@ function Fields({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => () => {
@@ -48,7 +50,10 @@ function Fields({
   useEffect(() => {
     const form = fileRef.current?.form;
     if (!form) return;
-    const onReset = () => setPreview(null);
+    const onReset = () => {
+      setPreview(null);
+      setPhotoError(null);
+    };
     form.addEventListener("reset", onReset);
     return () => form.removeEventListener("reset", onReset);
   }, []);
@@ -56,12 +61,23 @@ function Fields({
   async function onPhoto(event: React.ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
+    setPhotoError(null);
     if (!file) {
       setPreview(null);
       return;
     }
     setBusy(true);
     const smaller = await shrink(file);
+    // A photo that could not be made small enough (a GIF, or a format the browser
+    // cannot decode) would push the upload past the Server Action body limit,
+    // which fails the whole request instead of returning a form error.
+    if (smaller.size > MAX_PHOTO_BYTES) {
+      input.value = "";
+      setPreview(null);
+      setPhotoError(PHOTO_TOO_BIG);
+      setBusy(false);
+      return;
+    }
     if (smaller !== file) {
       const transfer = new DataTransfer();
       transfer.items.add(smaller);
@@ -74,6 +90,7 @@ function Fields({
   function clearPhoto() {
     if (fileRef.current) fileRef.current.value = "";
     setPreview(null);
+    setPhotoError(null);
   }
 
   return (
@@ -103,6 +120,11 @@ function Fields({
         placeholder={mode === "home" ? "Write about your day…" : "Add a note (optional)"}
         aria-label="Note"
       />
+      {photoError ? (
+        <p className="form-error" role="alert">
+          <span className="code">error:</span> {photoError}
+        </p>
+      ) : null}
       {preview ? (
         <div className="composer-photo">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL preview */}

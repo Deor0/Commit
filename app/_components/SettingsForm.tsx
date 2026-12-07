@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { updateSettingsAction, type ActionState } from "../_lib/actions";
+import { submitWithoutReset } from "../_lib/form";
 
 /** Time zone (which decides when a day starts) and the home journal's nudge time. */
 export function SettingsForm({
@@ -24,7 +25,7 @@ export function SettingsForm({
   }
 
   return (
-    <form action={formAction} className="card settings-form">
+    <form action={formAction} onSubmit={submitWithoutReset(formAction)} className="card settings-form">
       {state.error ? (
         <p className="form-error" role="alert">
           <span className="code">error:</span> {state.error}

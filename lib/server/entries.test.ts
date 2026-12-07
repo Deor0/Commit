@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MAX_PHOTO_BYTES } from "@/lib/photo-limits";
 import { createTestDb, type TestDb } from "@/tests/support/db";
 import { createTestUser, PNG_BYTES } from "@/tests/support/users";
 import { createEntry, deleteEntry, entryDayCounts, listEntries, listEntryPage } from "./entries";
 import { NotFoundError, ValidationError } from "./errors";
 import { loadOverview, markNoticesRead } from "./overview";
-import { MAX_PHOTO_BYTES, readPhoto } from "./photos";
+import { readPhoto } from "./photos";
 import { createTab, getHomeTab, parseTabInput } from "./tabs";
 
 let db: TestDb;
